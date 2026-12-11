@@ -25,13 +25,11 @@ int main(int argc, char** argv)
 					"(Parsing detects if file is compressed or not, and accordingly compress or decompress)\n\n";
 			case 'c':
 				for (int i = 2; i < argc; i++)
-					h_file h = h_file(argv[i]);
-					// 
+					h_file h = h_file(argv[i], COMPRESSION_MODE);
 				break;
 			case 'd':
 				for (int i = 2; i < argc; i++)
-					h_file h = h_file(argv[i]);
-					// 
+					h_file h = h_file(argv[i], DECOMPRESSION_MODE);
 				break;
 			default:
 				cerr << "Unknown option: '" << argv[1] << "'\n";
@@ -40,8 +38,8 @@ int main(int argc, char** argv)
 		}
 		else
 		{
-			for (int i = 1; i < argc; i++);
-				// 
+			for (int i = 1; i < argc; i++)
+				h_file h = h_file(argv[i]);
 		}
 	}
 }

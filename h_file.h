@@ -1,27 +1,15 @@
 #ifndef H_FILE_H
 #define H_FILE_H
+#include <cstddef>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 #include "h_const.h"
-#include "h_list.h"
+#include "h_atom.h"
 #include "h_tree.h"
 using namespace std;
-
-struct code_book
-{
-	char** codes;
-	int* codes_length;
-	code_book()
-	{
-		codes = (char**)malloc(POSSIBLE_CHARS*sizeof(char*));
-		for (int i = 0; i < POSSIBLE_CHARS; i++)
-		{
-			codes[i] = nullptr;
-			codes_length = 0;
-		}
-	}
-};
 
 struct h_file
 {
@@ -35,8 +23,7 @@ struct h_file
 	int unique_chars;
 
 	h_node** node_table;
-	char** code_table;
-	code_book cb;
+	code** code_table;
 	h_tree tree;
 
 	h_file(char* filename, int mode = UNKNOWN_MODE)
@@ -44,7 +31,7 @@ struct h_file
 		this->filename = filename;
 		this->mode = mode;
 		node_table = (h_node**)malloc(POSSIBLE_CHARS*sizeof(h_node*));
-		code_table = (char**)malloc(POSSIBLE_CHARS*sizeof(char*));
+		code_table = (code**)malloc(POSSIBLE_CHARS*sizeof(code*));
 		for (int i = 0; i < POSSIBLE_CHARS; i++)
 		{
 			node_table[i] = nullptr;
@@ -56,8 +43,12 @@ struct h_file
 	~h_file()
 	{
 		for (int i = 0; i < POSSIBLE_CHARS; i++)
+		{
 			free(node_table[i]);
+			free(code_table[i]);
+		}
 		free(node_table);
+		free(code_table);
 	}
 
 	int parse_file()
@@ -90,7 +81,7 @@ struct h_file
 			}
 			else
 			{
-
+				cout << "Decompression not implemeted yet :(\n";
 			}
 		}
 		return OK_FILE;
@@ -104,21 +95,20 @@ struct h_file
 			i_file.close();
 			return ALREADY_COMPRESSED;
 		}
+		else if (msg_size == 0) // empty files cannot be compressed
+		{
+			cerr << "File '" << filename << "' is an empty file, nothing to compress!\n"; 
+			i_file.close();
+			return EMPTY_FILE;
+		}
 		else
 		{
-			// here is where compression happens
-			if (msg_size == 0)
-			{
-				cerr << "File '" << filename << "' is an empty file, nothing to compress!\n"; 
-				return EMPTY_FILE;
-			}
-			else if (msg_size != 0)
-			{
-				index_file();
-				build_tree();
-				transverse_tree(tree.head);
-				print_codes();
-			}
+			index_file();
+			tree = h_tree();
+			tree.build_tree(node_table);
+			tree.transverse_tree(code_table);
+			print_codes();
+			create_compressed_msg();
 		}
 		return OK_FILE;
 	}
@@ -129,7 +119,7 @@ struct h_file
 		// Using peek instead of getting characters to not need to
 		// close and open file
 		char* first_bytes = (char*)malloc(MAGIC_SIZE*sizeof(char));
-		for (int i =0; i < MAGIC_SIZE; i++)
+		for (int i = 0; i < MAGIC_SIZE; i++)
 		{
 			i_file.seekg(i);
 			first_bytes[i] = i_file.peek();
@@ -155,88 +145,103 @@ struct h_file
 		{
 			for (size_t i = 0; i < buffer_size; i++)
 			{
-				if (node_table[(int)buffer[i]] == nullptr)
+				int cur_ascii = (int)buffer[i];
+				if (node_table[cur_ascii] == nullptr) // add node if does not exist
 				{
-					node_table[(int)buffer[i]] = (h_node*)malloc(sizeof(h_node));
-					*(node_table[(int)buffer[i]]) = h_node(buffer[i]);
+					node_table[cur_ascii] = (h_node*)malloc(sizeof(h_node));
+					*(node_table[cur_ascii]) = h_node(buffer[i]);
 					unique_chars++;
 				}
-				(node_table[(int)buffer[i]])->freq++;
+				(node_table[cur_ascii])->freq++;
 			}
 		}
+
+		i_file.close();
+		i_file.open(filename);
+		i_file.seekg(0);
 		free(buffer);
 	}
-
-	void build_tree()
-	{
-		// Make list of non-null nodes
-		h_list* nodes_list = (h_list*)malloc(sizeof(h_list));
-		*nodes_list = h_list();
-		for (int i = 0, j = 0; i < POSSIBLE_CHARS && j < unique_chars; i++)
-		{
-			if (node_table[i] != nullptr)
-			{
-				nodes_list->insert_at_freq(node_table[i]);
-				j++;
-			}
-		}
-
-		// Find head by applying huffman algorithm
-		while (nodes_list->length > 1)
-		{
-			h_node* combined = (h_node*)malloc(sizeof(h_node));
-			*combined = h_node();
-			combined->freq = ((*nodes_list)[0])->freq + (*nodes_list)[1]->freq;
-			combined->left = ((*nodes_list)[0]);
-			combined->right = ((*nodes_list)[1]);
-			nodes_list->pop_head();
-			nodes_list->pop_head();
-			nodes_list->insert_at_freq(combined);
-		}
-
-		// First (and only) in list is the head of tree
-		tree = h_tree();
-		tree.head = ((*nodes_list)[0]);
-
-		// Special case where only one character exists in file
-		// needs to put a parent to stay consistant with idea of
-		// left edge=0, right edge=1, so head code would be NULL
-		if (tree.head->data != EOF)
-		{
-			h_node* new_head = (h_node*)malloc(sizeof(h_node));
-			*new_head = h_node();
-			new_head->left = tree.head;
-			tree.head = new_head;
-		}
-	}
-
-	void transverse_tree(h_node* cur_node, int length = 0, char* prev_code = nullptr, char next = '0')
-	{
-		if (cur_node == nullptr)
-			return;
-		char* cur_code = (char*)malloc(length*sizeof(char));
-		for (int i = 0; i < length-1; i++)
-			cur_code[i] = prev_code[i];
-		cur_code[length-1] = next;
-		if (length != 0)
-		{
-			if (cur_node->data != EOF)
-			{
-				code_table[(int)(cur_node->data)] = cur_code;
-			}
-		}
-		transverse_tree(cur_node->left, length+1, cur_code, '0');
-		transverse_tree(cur_node->right, length+1, cur_code, '1');
-	}
-
 
 	void print_codes()
 	{
 		for (int i = 0; i < POSSIBLE_CHARS; i++)
-			if (code_table[i] != nullptr)
-				cout << setbase(16) << showbase << i << " '" << (char)i << "' : " << code_table[i] << "\n";
+			if (code_table != nullptr && code_table[i] != nullptr && code_table[i]->translated != nullptr)
+				cout << hex << showbase << i << " '" << (char)i << "' : " << code_table[i]->translated << "\n";
 	}
 
+	// To create the actual compressed file we 
+	void create_compressed_msg()
+	{
+		ofstream o_file;
+		// output filename = input filename + extension, so malloc both lengths + 1 for strcat/strcpy
+		char* s = (char*)malloc((strlen(filename)+strlen(EXTENSION)+1)*sizeof(char));
+		strcpy(s, strcat(filename, EXTENSION));
+		o_file.open(s);
+		o_file.write(MAGIC_BYTES, MAGIC_SIZE);
+		free(s);
+
+		// Put metadata about each char:
+		// first byte is the char itself
+		// second byte is number of bits it is represented in
+		// third byte is the code (padded with zeroes)
+		for (int i = 0; i < POSSIBLE_CHARS; i++)
+		{
+			if (code_table[i] != nullptr)
+			{
+				o_file.write(&code_table[i]->original, 1);
+				o_file.write(&code_table[i]->translated_length, 1);
+				o_file.write(&code_table[i]->bits, 1);
+			}
+		}
+
+		const char* startmsg = "-START--MESSAGE-";
+		o_file.write(startmsg, 16);
+		// Buffer for file input and output
+		size_t buffer_size = msg_size;
+		if (buffer_size > MAX_BUFFER)
+			buffer_size = MAX_BUFFER;
+		char* i_buffer = (char*)malloc(buffer_size*sizeof(char));
+		char* o_buffer = (char*)malloc(buffer_size*sizeof(char));
+		for (size_t i = 0; i < buffer_size; i++)
+			o_buffer[i] = 0;
+
+		i_file.seekg(0);
+		size_t bit_count = 0;
+		size_t bytes = 0;
+		while (i_file.read(i_buffer, buffer_size))
+		{
+			for (size_t i = 0; i < buffer_size; i++)
+			{
+				char cur_letter = i_buffer[i];
+				char* cur_code = code_table[(int)cur_letter]->translated;
+				cout << "(" << cur_letter << "=)" << cur_code << " ";
+				for (size_t j = 0; cur_code[j] != 0; j++)
+				{
+					int bit_value = cur_code[j]-'0';
+					o_buffer[bytes] |= (bit_value << (7-bit_count));
+					bit_count++;
+					if (bit_count == 8)
+					{
+						bytes++;
+						bit_count = 0;
+						if (bytes == buffer_size)
+						{
+							o_file.write(o_buffer, buffer_size);
+							for (size_t k = 0; k < buffer_size; k++)
+								o_buffer[k] = 0;
+						}
+					}
+				}
+			}
+		}
+		char bit_padding = (8-bit_count)%8;
+		if (bit_count)
+			o_file.write(o_buffer, bytes+1);
+		o_file.write(&bit_padding, 1);
+		cout << endl;
+		free(i_buffer);
+		free(o_buffer);
+	}
 };
 
 #endif

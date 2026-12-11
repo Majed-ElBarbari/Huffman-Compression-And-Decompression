@@ -25,3 +25,7 @@ Priority Queue:
 
 Huffman tree generator to check results:
 	https://www.csfieldguide.org.nz/en/interactives/huffman-tree/
+
+Debugging with valgrind and gdb/vgdb:
+	https://valgrind.org/docs/manual/manual-core-adv.html#manual-core-adv.gdbserver-simple
+	https://stackoverflow.com/questions/26685936/valgrind-invalid-write-of-size-1-for-strcpy

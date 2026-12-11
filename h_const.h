@@ -1,5 +1,6 @@
 #ifndef H_CONST_H
 #define H_CONST_H
+#include <cstddef>
 
 // Return values
 const int UNKNOWN_OPTION = 1;
@@ -13,13 +14,16 @@ const int EMPTY_FILE = 6;
 const char* MAGIC_BYTES = "\x0\x0MAJED\x0X\x0HUFF\x0\x0"; // free this?
 const int MAGIC_SIZE = 16;
 
+// Compressed file extension
+const char* EXTENSION = ".mz";
+
 // Modes which determine what file should be done with
 const int UNKNOWN_MODE = 90;
 const int COMPRESSION_MODE = 91;
 const int DECOMPRESSION_MODE = 92;
 
 // Actual ASCII is 128, instead we use 256 in case of a non-ASCII
-const int POSSIBLE_CHARS = 256;
+const int POSSIBLE_CHARS = 128;
 
 // Memory sizes for readability when setting buffer size
 const size_t KB = 1024;

@@ -1,0 +1,160 @@
+/*
+You may need a clean start on this....
+
+What you need is to understand how the priority queue should look like
+
+Make an array that "acts like a map" containing 128 element each contains a c-string of "bits"
+as '0', '1' (actually are chars)
+
+------------------------------------------------------------------------------------------------
+TO-DO:
+------------------------------------------------------------------------------------------------
+	Another constructer for h_tree which is called upon decompression
+	Arguements taken are something like:
+	(int number_of_symbols, char* symbols, int* symbols_freq, char* (maybe?) msg)
+	msg in this case will be the bytes extracted from compressed file
+
+	While the current constructor takes just msg and will build the huffman tree, the second
+	constructor takes the huffman tree itself.
+------------------------------------------------------------------------------------------------
+	Continue compression constructor, make the actual tree.
+------------------------------------------------------------------------------------------------
+	Deconstructors to avoid memory leaks
+------------------------------------------------------------------------------------------------
+*/
+
+#include <cstdlib>
+
+const int CHARS_IN_ASCII = 128;
+
+struct h_node
+{
+	char data;
+	int freq;
+	h_node* left;
+	h_node* right;
+	h_node(char data = 0, int freq)
+	{
+		this->data = data;
+		this->freq = freq;
+		left = nullptr;
+		right = nullptr;
+	}
+	// ~h_node()
+};
+
+
+// TO-DO
+// This struct has too much going on, make a second struct that seperates the tree from
+// the other stuff
+/*
+struct h_tree
+{
+	h_node* head;
+	h_tree()
+	{
+		this->head = head;
+	}
+
+}
+*/
+struct h_tree
+{
+	h_node* head;
+	char* msg;
+	long long msg_size;
+
+	char* symbols;
+	int number_of_symbols;
+	long long* symbols_freq;
+
+	h_node** code_table;
+
+	h_tree(char* msg)
+	{
+		this->msg = msg;
+		symbols_freq = (long long*)malloc(CHARS_IN_ASCII*sizeof(long long));
+		for (int i = 0; i < CHARS_IN_ASCII; i++) symbols_freq[i] = 0;
+		index_msg();
+		sort_symbols();
+		build_tree();
+	}
+
+	// To do : as the name implies this will be much easier to deal with as a list not
+	// an array or vector. You have to implement a list struct in h_list.h.
+	void build_tree()
+	{
+		code_table = (h_node**)malloc(number_of_symbols*sizeof(h_node*));
+		h_node** nodes_list = (h_node**)malloc(number_of_symbols*sizeof(h_node*));
+		for (int i = 0; i < number_of_symbols; i++)
+		{
+			*(nodes_list[i]) = h_node();
+			nodes_list[i]->weight = symbols_freq[i];
+			code_table[i] = nodes_list[i];
+		}
+		int list_size = number_of_symbols;
+		while (list_size > 1)
+		{
+			h_node* combine = (h_node*)malloc(sizeof(h_node));
+			*combine = h_node();
+			combine->left = nodes_list[0];
+			combine->right = nodes_list[1];
+			list_size--;
+		}
+		head = nodes_list[0];
+		free(nodes_list);
+	}
+	/*
+		for (int i = 1; i < number_of_symbols; i++)
+		{
+			char key = symbols[i];
+			int j = i - 1;
+
+			while (j >= 0 && symbols_freq[(int)symbols[j]] > symbols_freq[(int)key])
+			{
+				symbols[j+1] = symbols[j];
+				j--;
+			}
+			symbols[j+1] = key;
+		}
+
+	*/
+
+	// Finds msg_size, symbols, symbols_freq, and number_of_symbols
+	void index_msg()
+	{
+		msg_size = 0;
+		char c = '.';
+		for (msg_size = 0; c != 0; msg_size++)
+		{
+			c = msg[msg_size];
+			if (!symbols_freq[(int)c])
+			{
+				number_of_symbols++;
+			}
+			symbols_freq[(int)c]++;
+		}
+	}
+
+	// Symbols are sorted by frequency, most frequent to least
+	// Used insertion sort ( https://www.geeksforgeeks.org/dsa/insertion-sort-algorithm/ )
+	void sort_symbols()
+	{
+		// number_of_symbols = 0; // wut? why is this here?
+		for (int i = 1; i < number_of_symbols; i++)
+		{
+			char key = symbols[i];
+			int j = i - 1;
+
+			while (j >= 0 && symbols_freq[(int)symbols[j]] > symbols_freq[(int)key])
+			{
+				symbols[j+1] = symbols[j];
+				j--;
+			}
+			symbols[j+1] = key;
+		}
+	}
+	~h_tree()
+	{
+	}
+};
